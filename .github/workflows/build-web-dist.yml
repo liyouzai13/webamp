@@ -42,9 +42,15 @@ jobs:
       - name: Package dist
         run: |
           set -e
-          IDX=$(find . -name index.html -not -path "*/node_modules/*" -not -path "./.git/*" | sort | head -1)
-          if [ -z "$IDX" ]; then echo "no index.html found"; exit 1; fi
-          DIR=$(dirname "$IDX")
+          DIR=""
+          for d in dist build out public .output/public packages/*/dist packages/*/build packages/*/out; do
+            if [ -f "$d/index.html" ]; then DIR="$d"; break; fi
+          done
+          if [ -z "$DIR" ]; then
+            IDX=$(find . -name index.html -not -path "*/node_modules/*" -not -path "./.git/*" | sort | head -1)
+            if [ -z "$IDX" ]; then echo "no index.html found"; exit 1; fi
+            DIR=$(dirname "$IDX")
+          fi
           echo "packing $DIR"
           cd "$DIR"
           zip -r "$GITHUB_WORKSPACE/site.zip" . > /dev/null
