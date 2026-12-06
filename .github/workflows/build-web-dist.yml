@@ -1,0 +1,40 @@
+name: Build Web Dist
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install
+        run: |
+          corepack enable
+          if [ -f pnpm-lock.yaml ]; then
+            corepack prepare pnpm@9 --activate
+            pnpm install --frozen-lockfile || pnpm install
+          elif [ -f yarn.lock ]; then
+            corepack prepare yarn@1 --activate
+            yarn install --frozen-lockfile || yarn install
+          else
+            npm ci || npm install
+          fi
+      - name: Build
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm run build; elif [ -f yarn.lock ]; then yarn build; else npm run build; fi
+      - name: Package dist
+        run: |
+          OUT=''
+          for d in dist build out public .output/public; do
+            if [ -f "$d/index.html" ]; then OUT="$d"; break; fi
+          done
+          if [ -z "$OUT" ]; then echo 'no index.html found'; exit 1; fi
+          echo "packing $OUT"
+          cd "$OUT" && zip -r "$GITHUB_WORKSPACE/site.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-dist
+          path: site.zip
+          retention-days: 7
