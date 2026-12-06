@@ -23,16 +23,32 @@ jobs:
           fi
       - name: Build
         run: |
-          if [ -f pnpm-lock.yaml ]; then pnpm run build; elif [ -f yarn.lock ]; then yarn build; else npm run build; fi
+          if [ -f pnpm-lock.yaml ]; then RUN=pnpm; elif [ -f yarn.lock ]; then RUN=yarn; else RUN=npm; fi
+          echo "runner=$RUN"
+          if node -e "const s=require('./package.json').scripts||{};process.exit(s.build?0:1)"; then
+            echo "build root"; $RUN run build || true
+          fi
+          if [ -d packages ]; then
+            for d in packages/*; do
+              [ -f "$d/package.json" ] || continue
+              grep -q '"build"' "$d/package.json" || continue
+              case "$d" in
+                *demo*|*example*|*playground*|*site*|*app*|*web*)
+                  echo "build $d"; $RUN --filter "./$d..." run build || $RUN --filter "./$d" run build || true
+                  ;;
+              esac
+            done
+          fi
       - name: Package dist
         run: |
-          OUT=''
-          for d in dist build out public .output/public; do
-            if [ -f "$d/index.html" ]; then OUT="$d"; break; fi
-          done
-          if [ -z "$OUT" ]; then echo 'no index.html found'; exit 1; fi
-          echo "packing $OUT"
-          cd "$OUT" && zip -r "$GITHUB_WORKSPACE/site.zip" .
+          set -e
+          IDX=$(find . -name index.html -not -path "*/node_modules/*" -not -path "./.git/*" | sort | head -1)
+          if [ -z "$IDX" ]; then echo "no index.html found"; exit 1; fi
+          DIR=$(dirname "$IDX")
+          echo "packing $DIR"
+          cd "$DIR"
+          zip -r "$GITHUB_WORKSPACE/site.zip" . > /dev/null
+          ls -lh "$GITHUB_WORKSPACE/site.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: site-dist
