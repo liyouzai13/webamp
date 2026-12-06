@@ -34,7 +34,14 @@ jobs:
               grep -q '"build"' "$d/package.json" || continue
               case "$d" in
                 *demo*|*example*|*playground*|*site*|*app*|*web*)
-                  echo "build $d"; $RUN --filter "./$d..." run build || $RUN --filter "./$d" run build || true
+                  NAME=$(node -p "require('./$d/package.json').name" 2>/dev/null || true)
+                  echo "build $d (name=$NAME)"
+                  if [ -n "$NAME" ] && [ -x node_modules/.bin/turbo ]; then
+                    npx turbo run build --filter="$NAME" --concurrency=1 || true
+                  fi
+                  if [ ! -f "$d/dist/index.html" ] && [ ! -f "$d/build/index.html" ]; then
+                    ( cd "$d" && $RUN run build ) || true
+                  fi
                   ;;
               esac
             done
